@@ -87,7 +87,7 @@ npm run preview    # preview the dist build
 - **E2E tests** (Playwright): lobby/coin flow, pause/resume, overlays, i18n switch, wallet persistence, interrupted-round refund, mobile HUD — `npm run test:e2e`
 - **Deterministic RNG**: all gameplay randomness flows through a seeded mulberry32 (`src/utils/gameRandom.ts`), so daily challenges, bug reports, and tests can reproduce exact layouts and slip rolls
 - **Versioned saves**: settings → export/import bundles every localStorage key with a schema version and validation
-- **CI gate**: typecheck → lint (0 warnings) → unit tests → build → output check → e2e, all green before deploy
+- GitHub Pages deploys after type checking, linting, unit tests, the build and output validation pass. Playwright tests are optional and run locally.
 
 ## Deployment
 
