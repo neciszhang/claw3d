@@ -25,13 +25,15 @@ A fully client-side 3D claw machine game built with **React 19 + Three.js + Rapi
 - Aim assist: floor projection ring that turns gold over a catchable toy (toggleable)
 - Slip reasons surfaced to the player: off-center grab / moved too fast / weak grip
 - Catch / slip / drop-in feedback: claw jolt & bite pause, camera shake & callouts, coin fly-in
+- **Magic machine messages**: handwritten words appear inside the 3D cabinet, then collapse and are absorbed by the claw, glass, or prize chute (toggleable, reduced-motion aware)
 - Fast failure recovery: accelerated recall on a miss, skip button, shortened coin animation on replays
 
 ### Content & progression (all localStorage, no backend)
-- **5 toy variants across 3 rarity tiers** (common / rare / hidden) with distinct color, size, weight, and slip factor
+- **5 toy variants across 3 rarity tiers** (common / rare / hidden) with distinct color, silhouette accessories, size, weight, and slip factor
 - **Collection album** with owned counts and hidden-toy teasers
 - **9 achievements** (first catch, one-shot, 3-streak, lucky roll, no-minimap win…)
 - Persistent coin wallet with **daily login bonus**, win rewards, and bankruptcy relief
+- Deterministic **daily challenge** rotation with local progress and coin rewards
 - Local stats: attempts, wins, fastest time, recent rounds
 
 ### Controls & camera
@@ -50,7 +52,7 @@ A fully client-side 3D claw machine game built with **React 19 + Three.js + Rapi
 ### Performance
 - Toys rendered via `instancedMesh` (per-instance color) — 4 draw calls for all toys
 - Expensive shaders (aurora dome, raymarched nebula floor) render into small offscreen targets at reduced refresh rates
-- Minimap second pass throttled to every 3rd frame and blitted from a cached texture
+- Minimap second pass throttled by quality tier and blitted from a cached texture
 - Shadow map freezing when the scene is static, 4 lights total, quality tiers (High / Smooth)
 - Vendor chunk splitting (three / rapier / react) for long-term caching
 
@@ -73,10 +75,19 @@ A fully client-side 3D claw machine game built with **React 19 + Three.js + Rapi
 # Node.js >= 18
 npm install
 npm run dev        # dev server (LAN access enabled)
-npm run typecheck  # tsc -b
+npm run check      # typecheck + lint + unit tests (CI quality gate)
+npm run test:e2e   # Playwright browser flow tests (needs: npx playwright install chromium)
 npm run build      # production build to dist/
 npm run preview    # preview the dist build
 ```
+
+## Quality
+
+- **Unit tests** (Vitest): toy rarity distribution, achievements, save schema, seeded RNG, persistence — `npm test`
+- **E2E tests** (Playwright): lobby/coin flow, pause/resume, overlays, i18n switch, wallet persistence, interrupted-round refund, mobile HUD — `npm run test:e2e`
+- **Deterministic RNG**: all gameplay randomness flows through a seeded mulberry32 (`src/utils/gameRandom.ts`), so daily challenges, bug reports, and tests can reproduce exact layouts and slip rolls
+- **Versioned saves**: settings → export/import bundles every localStorage key with a schema version and validation
+- **CI gate**: typecheck → lint (0 warnings) → unit tests → build → output check → e2e, all green before deploy
 
 ## Deployment
 

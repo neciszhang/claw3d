@@ -4,6 +4,7 @@ import { sound } from '../audio/soundManager'
 import { useT } from '../i18n'
 
 export function StartButton() {
+  const zh = useGameStore(s => s.settings.language === 'zh')
   const status = useGameStore((s) => s.status)
   const toys = useGameStore((s) => s.toys)
   const coins = useGameStore((s) => s.coins)
@@ -52,7 +53,8 @@ export function StartButton() {
           }
         }}
       >
-        {grabbing ? t.start.grabbing : unpaid ? t.start.insert : t.start.label}
+        {grabbing ? t.start.grabbing : unpaid ? (zh ? '投币' : 'INSERT') : zh ? '下爪' : t.start.label}
+        {!grabbing && (unpaid || !zh) && <small>{unpaid ? (zh ? '1 枚金币' : '1 COIN') : 'DROP'}</small>}
       </button>
     </>
   )

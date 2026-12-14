@@ -31,8 +31,8 @@ export function Claw() {
   const sensorRadius = useGameStore((s) => DIFFICULTY[s.settings.difficulty].sensorRadius)
 
   const model = useMemo(() => {
-    scene.traverse((o: any) => {
-      if (o.isMesh) {
+    scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
         o.castShadow = true
         o.frustumCulled = false
       }

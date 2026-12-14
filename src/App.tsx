@@ -101,7 +101,7 @@ export default function App() {
   }, [])
 
   const retryLoad = () => {
-    for (const a of [ASSETS.box.webp, ASSETS.box.fallback, ASSETS.dog.webp, ASSETS.dog.fallback, ASSETS.claw.webp]) {
+    for (const a of [ASSETS.dog.webp, ASSETS.dog.fallback, ASSETS.claw.webp]) {
       try {
         useGLTF.clear(a)
       } catch {
@@ -122,7 +122,7 @@ export default function App() {
         <Canvas
           key={canvasKey}
           className="game-canvas"
-          shadows={quality === 'high'}
+          shadows={quality === 'high' ? 'percentage' : false}
           dpr={quality === 'high' ? Math.min(window.devicePixelRatio, RENDER.maxDpr) : RENDER.lowDpr}
           camera={{
             position: [0, 1.7, RENDER.cameraRadius],

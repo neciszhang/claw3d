@@ -11,6 +11,8 @@ export type GrabPhase =
   | 'return'
 
 interface HotRefs {
+  dropOnArrival: boolean
+  destination: { x: number; z: number } | null
   joystick: { x: number; y: number }
   keyboard: { x: number; y: number }
   moveVec: { x: number; z: number }
@@ -37,6 +39,8 @@ interface HotRefs {
 }
 
 export const refs: HotRefs = {
+  dropOnArrival: false,
+  destination: null,
   joystick: { x: 0, y: 0 },
   keyboard: { x: 0, y: 0 },
   moveVec: { x: 0, z: 0 },
@@ -62,6 +66,8 @@ export const refs: HotRefs = {
 }
 
 export function clearMovementInput(): void {
+  refs.dropOnArrival = false
+  refs.destination = null
   refs.joystick.x = 0
   refs.joystick.y = 0
   refs.keyboard.x = 0

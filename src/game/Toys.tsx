@@ -26,6 +26,32 @@ const _s = new THREE.Vector3()
 const _base = new THREE.Matrix4()
 const _m = new THREE.Matrix4()
 const _c = new THREE.Color()
+const _accessoryBase = new THREE.Matrix4()
+
+type AccessoryType = Exclude<ToyTypeKey, 'shiba'>
+const ACCESSORY_TYPES: AccessoryType[] = ['snow', 'sakura', 'golden', 'cosmic']
+const ACCESSORY_LOCAL: Record<AccessoryType, THREE.Matrix4> = {
+  snow: new THREE.Matrix4().compose(
+    new THREE.Vector3(0, 0.13, 0),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)),
+    new THREE.Vector3(0.13, 0.13, 0.055),
+  ),
+  sakura: new THREE.Matrix4().compose(
+    new THREE.Vector3(-0.11, 0.23, 0.05),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.25)),
+    new THREE.Vector3(0.08, 0.08, 0.045),
+  ),
+  golden: new THREE.Matrix4().compose(
+    new THREE.Vector3(0, 0.29, 0),
+    new THREE.Quaternion(),
+    new THREE.Vector3(0.11, 0.09, 0.11),
+  ),
+  cosmic: new THREE.Matrix4().compose(
+    new THREE.Vector3(0, 0.25, 0),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2.8, 0.25, 0)),
+    new THREE.Vector3(0.16, 0.16, 0.035),
+  ),
+}
 
 /** Physics + game logic only; rendering is done by ToyInstances in a single pass per submesh */
 function ToyBody({ id, spawn, type }: { id: number; spawn: [number, number]; type: ToyTypeKey }) {
@@ -130,6 +156,12 @@ function ToyInstances({ ids }: { ids: number[] }) {
     return list
   }, [scene])
   const meshRefs = useRef<(THREE.InstancedMesh | null)[]>([])
+  const accessoryRefs = useRef<Partial<Record<AccessoryType, THREE.InstancedMesh | null>>>({})
+  const matrixState = useRef({ initialized: [] as boolean[], hasBody: [] as boolean[], scale: [] as number[] })
+
+  useEffect(() => {
+    matrixState.current = { initialized: [], hasBody: [], scale: [] }
+  }, [ids, parts, types])
 
   // Per-instance tint from the toy type (instanceColor keeps one draw call per submesh)
   useEffect(() => {
@@ -145,9 +177,20 @@ function ToyInstances({ ids }: { ids: number[] }) {
 
   useFrame(() => {
     const toys = useGameStore.getState().toys
+    const cache = matrixState.current
+    let changed = false
     for (let i = 0; i < ids.length; i++) {
       const body = toyRegistry.get(ids[i])
       const sc = toyScale.get(ids[i]) ?? 1
+      const hasBody = Boolean(body)
+      // Sleeping rigid bodies keep the same transform. Avoid recalculating and
+      // uploading every instance matrix until Rapier wakes the body again.
+      if (
+        cache.initialized[i] &&
+        cache.hasBody[i] === hasBody &&
+        cache.scale[i] === sc &&
+        (!body || body.isSleeping())
+      ) continue
       if (!body || sc <= 0.001) {
         _base.makeScale(0, 0, 0)
       } else {
@@ -156,6 +199,7 @@ function ToyInstances({ ids }: { ids: number[] }) {
         _p.set(t.x, t.y, t.z)
         _q.set(r.x, r.y, r.z, r.w)
         _s.setScalar(sc * TOY_TYPE_MAP[toys[i]?.type ?? 'shiba'].scale)
+        _accessoryBase.compose(_p, _q, _s)
         _base.compose(_p, _q, _s).multiply(VISUAL_OFFSET)
       }
       for (let k = 0; k < parts.length; k++) {
@@ -164,9 +208,29 @@ function ToyInstances({ ids }: { ids: number[] }) {
         _m.multiplyMatrices(_base, parts[k].local)
         im.setMatrixAt(i, _m)
       }
+      const type = toys[i]?.type ?? 'shiba'
+      for (const accessoryType of ACCESSORY_TYPES) {
+        const im = accessoryRefs.current[accessoryType]
+        if (!im) continue
+        if (body && sc > 0.001 && type === accessoryType) {
+          _m.multiplyMatrices(_accessoryBase, ACCESSORY_LOCAL[accessoryType])
+        } else {
+          _m.makeScale(0, 0, 0)
+        }
+        im.setMatrixAt(i, _m)
+      }
+      cache.initialized[i] = true
+      cache.hasBody[i] = hasBody
+      cache.scale[i] = sc
+      changed = true
     }
-    for (const im of meshRefs.current) {
-      if (im) im.instanceMatrix.needsUpdate = true
+    if (changed) {
+      for (const im of meshRefs.current) {
+        if (im) im.instanceMatrix.needsUpdate = true
+      }
+      for (const im of Object.values(accessoryRefs.current)) {
+        if (im) im.instanceMatrix.needsUpdate = true
+      }
     }
   })
 
@@ -183,6 +247,22 @@ function ToyInstances({ ids }: { ids: number[] }) {
           frustumCulled={false}
         />
       ))}
+      <instancedMesh ref={(el) => { accessoryRefs.current.snow = el }} args={[undefined, undefined, ids.length]} castShadow>
+        <torusGeometry args={[1, 0.28, 8, 20]} />
+        <meshStandardMaterial color="#bfe9ff" roughness={0.35} metalness={0.15} />
+      </instancedMesh>
+      <instancedMesh ref={(el) => { accessoryRefs.current.sakura = el }} args={[undefined, undefined, ids.length]} castShadow>
+        <octahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial color="#ff78b5" roughness={0.45} />
+      </instancedMesh>
+      <instancedMesh ref={(el) => { accessoryRefs.current.golden = el }} args={[undefined, undefined, ids.length]} castShadow>
+        <cylinderGeometry args={[0.55, 1, 1, 5]} />
+        <meshStandardMaterial color="#ffd257" emissive="#7a4700" emissiveIntensity={0.35} metalness={0.7} roughness={0.2} />
+      </instancedMesh>
+      <instancedMesh ref={(el) => { accessoryRefs.current.cosmic = el }} args={[undefined, undefined, ids.length]}>
+        <torusGeometry args={[1, 0.12, 8, 24]} />
+        <meshBasicMaterial color="#bda1ff" toneMapped={false} />
+      </instancedMesh>
     </>
   )
 }

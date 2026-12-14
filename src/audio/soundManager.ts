@@ -11,7 +11,9 @@ class SoundManager {
   private ensureCtx(): AudioContext | null {
     if (this.ctx) return this.ctx
     try {
-      const Ctor = window.AudioContext ?? (window as any).webkitAudioContext
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (!Ctor) return null
       this.ctx = new Ctor()
     } catch {

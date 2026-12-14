@@ -23,7 +23,7 @@ export function LoadingScreen({ onRetry }: { onRetry: () => void }) {
 
   return (
     <div className="screen loading-screen" role="status" aria-live="polite">
-      <h1 className="game-title">{t.title}</h1>
+      <h1 className="game-title" aria-label={t.title}>PAW POP</h1>
       <div className="loader-claw" aria-hidden>
         🕹️
       </div>

@@ -240,10 +240,11 @@ const PASS_FRAG = /* glsl */ `
   }
 `
 
-/** Phantom floor: raymarch to a low-res off-screen texture (~1/20 fragment count), refresh every other frame and map back to the floor disc */
+/** Phantom floor: raymarch to a low-res off-screen texture and map it back to the floor disc. */
 function PhantomFloor() {
   const quality = useGameStore((st) => st.settings.quality)
   const size = quality === 'high' ? 512 : 320
+  const refreshEvery = quality === 'high' ? 3 : 4
   const rt = useMemo(() => {
     return new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, stencilBuffer: false })
   }, [size])
@@ -272,9 +273,9 @@ function PhantomFloor() {
       if (e < 5) speed += 2.1 * Math.exp(-e * 1.1)
     }
     simT.current += Math.min(delta, 0.05) * speed
-    // Slow flow only needs every-other-frame refresh, halving raymarch cost
+    // Slow procedural flow needs far fewer samples than the interactive scene.
     frame.current++
-    if (frame.current % 2 === 0) {
+    if (frame.current % refreshEvery === 0) {
       quad.mat.uniforms.uTime.value = simT.current
       const prev = gl.getRenderTarget()
       gl.setRenderTarget(rt)
@@ -307,7 +308,7 @@ const AURORA_QUAD_FRAG_HEAD = /* glsl */ `
 /**
  * Offscreen aurora dome: the fbm shader is expensive at full resolution (3 fbm calls
  * per pixel over most of the screen at dpr 1.5). Render it into a small equirect
- * render target every 3rd frame and let the dome simply sample the texture.
+ * render target at a reduced cadence and let the dome simply sample the texture.
  */
 function AuroraDome() {
   const rt = useMemo(
@@ -342,9 +343,9 @@ function AuroraDome() {
   const frame = useRef(0)
   useEffect(() => () => rt.dispose(), [rt])
   useFrame(({ gl, clock }) => {
-    // Aurora drifts slowly; refreshing every 3rd frame is imperceptible
+    // Aurora drifts slowly; 10-20 texture updates per second remain smooth.
     frame.current++
-    if (frame.current % 3 !== 0) return
+    if (frame.current % 6 !== 0) return
     quad.mat.uniforms.uTime.value = clock.elapsedTime
     const prev = gl.getRenderTarget()
     gl.setRenderTarget(rt)

@@ -1,41 +1,21 @@
-import { useMemo, useRef } from 'react'
-import { useGLTF } from '@react-three/drei'
+import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RigidBody, CuboidCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { ASSETS, PHYSICS } from '../config/gameConfig'
+import { PHYSICS } from '../config/gameConfig'
 import { refs } from '../store/refs'
 import { useGameStore } from '../store/gameStore'
-import { supportsWebP } from '../utils/capabilities'
-
-export function boxModelUrl(): string {
-  return supportsWebP() ? ASSETS.box.webp : ASSETS.box.fallback
-}
+import { PuppyCabinet } from './PuppyCabinet'
 
 const W = PHYSICS
 /** Coin slot: aligned with the coin-slot texture on the cabinet's front panel (below the red button) */
-export const COIN_SLOT = { x: -0.21, y: -0.655, z: 1.365 }
+export const COIN_SLOT = { x: -0.21, y: -0.655, z: 1.39 }
 
 /** Cabinet model + static colliders (walls / floor / exit chute / guard rails), control panel joystick/button linked to input */
 export function Machine() {
-  const { scene } = useGLTF(boxModelUrl())
-  const hand = useRef<THREE.Object3D | null>(null)
-  const btn = useRef<THREE.Object3D | null>(null)
-  const btnBaseY = useRef(0)
+  const hand = useRef<THREE.Group>(null)
+  const btn = useRef<THREE.Mesh>(null)
   const coin = useRef<THREE.Mesh>(null)
-
-  const model = useMemo(() => {
-    scene.traverse((o: any) => {
-      if (o.isMesh) {
-        o.castShadow = false
-        o.receiveShadow = true
-      }
-    })
-    hand.current = scene.getObjectByName('hand') ?? null
-    btn.current = scene.getObjectByName('btn') ?? null
-    if (btn.current) btnBaseY.current = btn.current.position.y
-    return scene
-  }, [scene])
 
   useFrame((_, delta) => {
     const damp = 1 - Math.exp(-12 * delta)
@@ -51,7 +31,7 @@ export function Machine() {
       const grabbing = useGameStore.getState().status === 'GRABBING'
       const sinceDescend = performance.now() - refs.phaseStart
       const pressed = grabbing && refs.grabPhase === 'descend' && sinceDescend < 350
-      const targetY = btnBaseY.current - (pressed ? 0.018 : 0)
+      const targetY = -.121 - (pressed ? 0.034 : 0)
       btn.current.position.y += (targetY - btn.current.position.y) * damp
     }
     // Coin animation: on entry / replay the coin flies toward the front-panel coin slot and inserts horizontally
@@ -95,7 +75,21 @@ export function Machine() {
 
   return (
     <>
-      <primitive object={model} />
+      <group ref={hand} position={[-.68,-.17,1.18]}>
+        <mesh position-y={.102}>
+          <cylinderGeometry args={[.034,.048,.22,16]}/>
+          <meshStandardMaterial color="#442543"/>
+        </mesh>
+        <mesh position-y={.238}>
+          <sphereGeometry args={[.106,24,16]}/>
+          <meshStandardMaterial color="#fa3256" roughness={.2}/>
+        </mesh>
+      </group>
+      <mesh ref={btn} position={[-.2,-.121,1.18]}>
+        <cylinderGeometry args={[.123,.129,.094,32]}/>
+        <meshStandardMaterial color="#ff264d" roughness={.21}/>
+      </mesh>
+      <PuppyCabinet />
       {/* Coin slot: golden panel over the model's coin-slot texture + vertical coin slit */}
       <mesh position={[COIN_SLOT.x, COIN_SLOT.y, COIN_SLOT.z]}>
         <boxGeometry args={[0.1, 0.22, 0.014]} />

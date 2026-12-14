@@ -13,6 +13,9 @@ import {
   type ToyTypeKey,
 } from '../config/gameConfig'
 import { storageGet, storageRemove, storageSet } from './persistence'
+import { gameRandom } from '../utils/gameRandom'
+import { emitMagicText } from '../game/magicTextEvents'
+import { advanceDailyChallenge, createDailyChallenge, dayKey, restoreDailyChallenge, type DailyChallenge } from '../game/dailyChallenge'
 import { clearMovementInput, refs, resetRoundRefs } from './refs'
 
 export type GameStatus =
@@ -71,6 +74,8 @@ export interface Settings {
   joystickFollow: boolean
   /** Slow the claw near a catchable toy for precise aiming */
   precisionSlow: boolean
+  /** World-space handwritten messages spoken by the machine */
+  magicText: boolean
 }
 
 export interface RoundRecord {
@@ -102,6 +107,7 @@ const defaultSettings: Settings = {
   leftHanded: false,
   joystickFollow: false,
   precisionSlow: true,
+  magicText: true,
 }
 
 const defaultStats: Stats = { attempts: 0, successes: 0, fastestTime: null, recent: [] }
@@ -111,7 +117,7 @@ function buildToys(difficulty: Difficulty): ToyMeta[] {
     id: i,
     status: 'inBox' as const,
     spawn,
-    type: rollToyType().key,
+    type: rollToyType(gameRandom.next).key,
   }))
 }
 
@@ -124,13 +130,24 @@ interface GameStore {
   successes: number
   coins: number
   dailyBonus: number
+  dailyChallenge: DailyChallenge
+  challengeFlash: boolean
   coinHint: number
   slipFlash: { reason: SlipReason; at: number } | null
   progress: Progress
   /** Recently unlocked achievement ids queued for the toast */
   achievementFlash: string | null
   photoMode: boolean
-  resultInfo: { result: 'success' | 'fail'; timeMs: number; bounced?: boolean; slipped?: boolean; slipReason?: SlipReason | null } | null
+  resultInfo: {
+    result: 'success' | 'fail'
+    timeMs: number
+    bounced?: boolean
+    slipped?: boolean
+    slipReason?: SlipReason | null
+    wonType?: ToyTypeKey
+    challengeCoins: number
+    earnedStars: number
+  } | null
   overlay: Overlay
   loadError: string | null
   resetNonce: number
@@ -157,6 +174,7 @@ interface GameStore {
   restartGame: () => void
   finishReset: () => void
   clearDailyBonus: () => void
+  clearChallengeFlash: () => void
   askCoin: () => void
   /** One machine shake per game: nudges all toys with random impulses */
   shakeUsed: boolean
@@ -195,6 +213,10 @@ const initialWallet = (() => {
   storageSet(STORAGE_KEYS.wallet, { coins, lastBonusDay: today, pendingRefund: false })
   return { coins, bonus }
 })()
+const initialChallenge = restoreDailyChallenge(
+  storageGet<DailyChallenge | null>(STORAGE_KEYS.challenge, null),
+)
+storageSet(STORAGE_KEYS.challenge, initialChallenge)
 /**
  * Interrupted-round protection. pagehide can fire repeatedly without the page being
  * destroyed (bfcache), so never mutate the coin count here — only set an idempotent
@@ -269,6 +291,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   successes: 0,
   coins: initialWallet.coins,
   dailyBonus: initialWallet.bonus,
+  dailyChallenge: initialChallenge,
+  challengeFlash: false,
   coinHint: 0,
   shakeUsed: false,
   slipFlash: null,
@@ -291,13 +315,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setLoadError: (msg) => set({ loadError: msg }),
 
   finishLoading: () => {
-    const { tutorialDone } = get()
-    if (tutorialDone) {
-      // No auto-coin on entry: wait for the player to press 'Insert'
-      set({ status: 'UNPAID', tutorialStep: 0, loadError: null })
-    } else {
-      set({ status: 'TUTORIAL', tutorialStep: 0, loadError: null })
-    }
+    // Inline controls guide the first round. Settings can replay the full tutorial.
+    set({ status: 'UNPAID', tutorialStep: 0, loadError: null })
   },
 
   setTutorialStep: (n) => set({ tutorialStep: n }),
@@ -319,6 +338,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     refs.skipAnim = false
     persistCoins(coins - 1)
     set({ status: 'COIN', coins: coins - 1 })
+    emitMagicText('coin')
     return true
   },
 
@@ -328,6 +348,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const { status, overlay } = get()
     if (overlay !== 'none') return false
     if (status !== 'READY' && status !== 'MOVING') return false
+    if (refs.destination) {
+      refs.dropOnArrival = true
+      return false
+    }
     clearMovementInput()
     resetRoundRefs()
     refs.grabPhase = 'descend'
@@ -338,7 +362,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   finishRound: (result, timeMs, bounced, slipped, slipReason, wonToyId) => {
-    const { stats, attempts, successes, coins, toys, progress, settings } = get()
+    const { stats, attempts, successes, coins, toys, progress, settings, dailyChallenge } = get()
     const record: RoundRecord = { result, timeMs, at: Date.now() }
     const nextStats: Stats = {
       attempts: stats.attempts + 1,
@@ -353,8 +377,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     storageSet(STORAGE_KEYS.stats, nextStats)
     // Reward coins on a win to encourage another round
-    const nextCoins = result === 'success' ? coins + COIN.winReward : coins
-    if (nextCoins !== coins) persistCoins(nextCoins)
+    let nextCoins = result === 'success' ? coins + COIN.winReward : coins
     // Collection & stars: rarity-based star reward, duplicates keep counting
     let nextProgress = progress
     let unlocked: string | null = null
@@ -364,6 +387,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const collection = { ...progress.collection, [toyType]: (progress.collection[toyType] ?? 0) + 1 }
       nextProgress = { ...progress, stars: progress.stars + def.stars, collection }
     }
+    const wonType = result === 'success' && wonToyId != null ? toys.find((t) => t.id === wonToyId)?.type : undefined
+    const challengeBase = dailyChallenge.day === dayKey() ? dailyChallenge : createDailyChallenge()
+    const challengeUpdate = advanceDailyChallenge(challengeBase, {
+      result,
+      timeMs,
+      rarity: wonType ? TOY_TYPE_MAP[wonType].rarity : undefined,
+    })
+    if (challengeUpdate.completedNow) nextCoins += challengeUpdate.next.reward
+    storageSet(STORAGE_KEYS.challenge, challengeUpdate.next)
+    if (nextCoins !== coins) persistCoins(nextCoins)
     // Achievements
     const ctx = {
       result,
@@ -386,12 +419,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (nextProgress !== progress) persistProgress(nextProgress)
     set({
       status: 'RESULT',
-      resultInfo: { result, timeMs, bounced, slipped, slipReason },
+      resultInfo: {
+        result, timeMs, bounced, slipped, slipReason, wonType,
+        challengeCoins: challengeUpdate.completedNow ? challengeUpdate.next.reward : 0,
+        earnedStars: nextProgress.stars - progress.stars,
+      },
       attempts: attempts + 1,
       successes: successes + (result === 'success' ? 1 : 0),
       coins: nextCoins,
       stats: nextStats,
       progress: nextProgress,
+      dailyChallenge: challengeUpdate.next,
+      challengeFlash: challengeUpdate.completedNow,
       ...(unlocked ? { achievementFlash: unlocked } : {}),
     })
   },
@@ -434,6 +473,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   clearDailyBonus: () => set({ dailyBonus: 0 }),
+  clearChallengeFlash: () => set({ challengeFlash: false }),
 
   shakeMachine: () => {
     const { shakeUsed, status, toys } = get()
@@ -446,7 +486,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (!body) continue
       body.wakeUp()
       body.applyImpulse(
-        { x: (Math.random() - 0.5) * 0.02, y: Math.random() * 0.025, z: (Math.random() - 0.5) * 0.02 },
+        {
+          x: (gameRandom.next() - 0.5) * 0.02,
+          y: gameRandom.next() * 0.025,
+          z: (gameRandom.next() - 0.5) * 0.02,
+        },
         true,
       )
     }
@@ -480,7 +524,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (get().status === 'PAUSED') set({ status: 'READY', overlay: 'none' })
   },
 
-  openOverlay: (o) => set({ overlay: o }),
+  openOverlay: (o) => {
+    clearMovementInput()
+    set({ overlay: o })
+  },
   closeOverlay: () => set({ overlay: 'none' }),
 
   updateSettings: (patch) => {

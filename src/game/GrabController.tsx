@@ -6,6 +6,8 @@ import { useGameStore } from '../store/gameStore'
 import { refs, type GrabPhase } from '../store/refs'
 import { toyRegistry } from './Toys'
 import { sound } from '../audio/soundManager'
+import { gameRandom } from '../utils/gameRandom'
+import { emitMagicText } from './magicTextEvents'
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 const clamp01 = (t: number) => THREE.MathUtils.clamp(t, 0, 1)
@@ -91,6 +93,33 @@ export function GrabController() {
       const jx = refs.joystick.x || refs.keyboard.x
       const jy = refs.joystick.y || refs.keyboard.y
       const mag = Math.min(1, Math.hypot(jx, jy))
+      if (mag > .05) {
+        refs.destination = null
+        refs.dropOnArrival = false
+      }
+      const goal = refs.destination
+      if (goal) {
+        const dx = goal.x - refs.clawPos.x
+        const dz = goal.z - refs.clawPos.z
+        const distance = Math.hypot(dx, dz)
+        const step = CLAW.baseMoveSpeed * DIFFICULTY[store.settings.difficulty].speedFactor * delta
+        if (distance <= Math.max(.001, step)) {
+          Object.assign(refs.clawPos, goal)
+          refs.destination = null
+          if (refs.dropOnArrival && store.startGrab()) {
+            sound.play('descend')
+            sound.vibrate(40)
+            return
+          }
+        } else {
+          refs.moveVec.x = dx / distance
+          refs.moveVec.z = dz / distance
+          refs.clawPos.x += step * refs.moveVec.x
+          refs.clawPos.z += step * refs.moveVec.z
+          if (status === 'READY') store.setStatus('MOVING')
+          return
+        }
+      }
       if (mag > 0.05) {
         const az = refs.snappedAzimuth
         // Screen right = (cos az, -sin az), screen up = (-sin az, -cos az)
@@ -228,14 +257,15 @@ export function GrabController() {
                   ? 0
                   : Math.min(0.85, (GRIP.base + GRIP.eccentric * ecc) * diff * typeFactor)
               // Slip window 0.15~0.75, biased toward the ascent and early carry (claw not over the chute yet, so a slip always falls back into the pit)
-              if (Math.random() < slipChance) {
-                a.slipAt = 0.15 + 0.6 * Math.pow(Math.random(), 1.4)
+              if (gameRandom.next() < slipChance) {
+                a.slipAt = 0.15 + 0.6 * Math.pow(gameRandom.next(), 1.4)
                 a.slipReason = ecc > 0.45 ? 'eccentric' : 'weakGrip'
               } else {
                 a.slipAt = -1
               }
               body.setBodyType(2, true) // KinematicPositionBased
               useGameStore.getState().setToyStatus(candidate, 'held')
+              emitMagicText(refs.slipStreak >= GRIP.pityAfter ? 'pity' : 'hold')
               // Catch feedback: claw jolt + a brief hold before ascending
               refs.clawShakeAt = performance.now()
               sound.vibrate(30)
@@ -283,9 +313,9 @@ export function GrabController() {
         break
       }
       case 'toExit': {
-        // Move sequentially: first half X, second half Z (FR-406)
-        const tx = clamp01(t * 2)
-        const tz = clamp01(t * 2 - 1)
+        // Overlap the two motors so the carriage glides through the turn.
+        const tx = clamp01(t / .84)
+        const tz = clamp01((t - .16) / .84)
         refs.clawPos.x = THREE.MathUtils.lerp(grabAnchor.current.x, CLAW.exitX, easeInOut(tx))
         refs.clawPos.z = THREE.MathUtils.lerp(grabAnchor.current.z, CLAW.exitZ, easeInOut(tz))
         const a = grabAnchor.current
@@ -343,6 +373,7 @@ export function GrabController() {
           useGameStore.getState().setToyStatus(id, inChute ? 'out' : 'inBox')
           if (inChute) {
             sound.play('drop')
+            emitMagicText('success')
             // Trigger ground burst effect when the camera pulls back to panoramic view
             refs.successPulseAt = performance.now()
           }
@@ -425,7 +456,7 @@ function swingHazard(a: Anchor, delta: number, store: ReturnType<typeof useGameS
   const over = mag - GRIP.swingThreshold
   if (over <= 0) return
   const p = GRIP.swingHazard * over * GRIP.difficultyFactor[store.settings.difficulty] * Math.min(delta, 0.05)
-  if (Math.random() < p) slipToy(a, 'fastMove')
+  if (gameRandom.next() < p) slipToy(a, 'fastMove')
 }
 
 /** Mid-carry slip: switch back to a dynamic body and fall with the swing momentum */
@@ -433,6 +464,7 @@ function slipToy(a: Anchor, reason: 'eccentric' | 'fastMove' | 'weakGrip') {
   a.slipped = true
   a.slipReason = reason
   useGameStore.getState().flashSlip(reason)
+  emitMagicText(reason === 'eccentric' ? 'slipEccentric' : reason === 'fastMove' ? 'slipFast' : 'slipWeak')
   refs.slipStreak += 1
   refs.shakeAt = performance.now()
   sound.play('slip')
@@ -447,7 +479,11 @@ function slipToy(a: Anchor, reason: 'eccentric' | 'fastMove' | 'weakGrip') {
     true,
   )
   body.setAngvel(
-    { x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 6 },
+    {
+      x: (gameRandom.next() - 0.5) * 6,
+      y: (gameRandom.next() - 0.5) * 4,
+      z: (gameRandom.next() - 0.5) * 6,
+    },
     true,
   )
 }

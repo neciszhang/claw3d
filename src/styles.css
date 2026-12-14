@@ -91,6 +91,16 @@ body {
   font-weight: 700;
 }
 
+.daily-challenge-chip {
+  border-color: rgba(152, 126, 255, 0.42);
+  color: #e8ddff;
+}
+
+.daily-challenge-chip.complete {
+  border-color: rgba(255, 210, 87, 0.65);
+  color: #ffe7a0;
+}
+
 /* ---------- Collection Bar ---------- */
 .collection-bar {
   width: 100%;
@@ -195,7 +205,6 @@ body {
   position: absolute;
   border: 2px solid rgba(157, 180, 255, 0.5);
   border-radius: 10px;
-  pointer-events: none !important;
   box-shadow:
     0 0 14px rgba(120, 130, 255, 0.35),
     inset 0 0 8px rgba(120, 130, 255, 0.15);
@@ -947,6 +956,21 @@ button:focus-visible {
   pointer-events: none;
 }
 
+.challenge-toast {
+  position: fixed;
+  z-index: 32;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border: 1px solid rgba(255, 210, 87, 0.72);
+  border-radius: 999px;
+  background: rgba(25, 14, 55, 0.92);
+  color: #ffe8a8;
+  box-shadow: 0 0 28px rgba(255, 190, 70, 0.28);
+  animation: toast-in 0.35s ease-out;
+}
+
 .album-card {
   width: min(420px, 94vw);
 }
@@ -1089,4 +1113,170 @@ button:focus-visible {
   .hide-mobile {
     display: none;
   }
+}
+
+.save-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.save-row .btn {
+  flex: 1;
+  font-size: 13px;
+}
+
+/* Paw Pop arcade console */
+.hud-top {
+  inset: calc(22px + env(safe-area-inset-top)) 32px auto;
+  z-index: 3;
+  pointer-events: none;
+}
+.hud-left, .hud-right { pointer-events: auto }
+.hud-left { width: 255px; align-items: center; gap: 8px }
+.hud-left .hud-chip, .hud-right .icon-btn {
+  background: #151132e8;
+  border: 1px solid #aca3ff55;
+  border-radius: 13px;
+  box-shadow: inset 0 1px #ffffff1a, 0 4px #0a0823aa;
+  font-weight: 750;
+  padding: 8px 13px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.hud-left .coin-chip b {
+  display: inline-block;
+  text-align: center;
+  background: #ffce64;
+  color: #773e1b;
+  width: 22px;
+  border-radius: 100%;
+}
+.hud-left .star-chip { color: #72fff1 }
+.hud-left .stock { color: #d2cffa; font-size: 13px }
+.round-info {
+  margin: 28px 0 10px;
+  width: 100%;
+  font-size: 14px;
+  color: #fff;
+  background: linear-gradient(105deg,#241645db,#34155877);
+  border-radius: 20px;
+  padding: 13px 16px;
+  backdrop-filter: blur(12px);
+  text-shadow: 0 2px 5px #17082f;
+}
+.round-info strong {
+  display: block;
+  color: #fff6df;
+  font: italic 950 clamp(20px,2.1vw,36px)/1.35 system-ui;
+  text-transform: uppercase;
+  letter-spacing: -.04em;
+  text-shadow: 0 3px #ac3477, 0 0 18px #ff51966b;
+  margin-bottom: 6px;
+}
+.key-guide { margin-top: 6px; font-size: 12px; color: #b6fcff }
+.modal.result-card {
+  background: linear-gradient(145deg,#31215a,#120f30 78%);
+  border: 1px solid #8874c9;
+  box-shadow: inset 0 2px #ffffff16,0 16px 72px #08031dc9;
+  padding-top: 42px;
+}
+.result-card .btn.primary {
+  background: linear-gradient(#ff75af,#ed377b);
+  color: white;
+  box-shadow: inset 0 1px #ffc3ee,0 4px #921957;
+}
+.prize-ticket {
+  margin: 0 auto 16px;
+  padding: 14px;
+  border: 1px dashed #89ffff;
+  border-radius: 14px;
+  background: #1b1940;
+  color: #80fff2;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font: bold 12px monospace;
+}
+.prize-ticket strong {
+  display: block;
+  color: #fff5de;
+  text-shadow: 0 3px #de408d;
+  font: italic 950 30px/1.5 system-ui;
+}
+.result-card .challenge-payout { color: #84fff0 }
+@media (pointer: coarse) {
+  .key-guide { display: none }
+}
+.hud-left .daily-challenge-chip { font-size: 13px; color: #ffd6ec }
+.hud-right .icon-btn { padding: 5px; width: 52px; font-size: 21px; color: #85fff5 }
+.hud-right .btn-label { color: #ddd9ff; line-height: 14px }
+.ui-layer .minimap-frame {
+  cursor: crosshair;
+  border: 2px solid #86fcff;
+  box-shadow: 0 0 0 6px #181333, 0 0 22px #57d9ff66;
+}
+.minimap-frame span {
+  position: absolute;
+  inset: 100% -6px auto;
+  background: #181333;
+  color: #88fbff;
+  border-radius: 0 0 12px 12px;
+  text-align: center;
+  padding: 9px 0;
+  font: bold 11px monospace;
+  letter-spacing: .13em;
+  pointer-events: none;
+}
+.ui-layer .joystick {
+  border: 2px solid #95fff9;
+  background: radial-gradient(#342760,#12112f);
+  box-shadow: 0 0 0 7px #181335,0 0 0 8px #7369ac,0 8px 0 8px #0a0823,0 0 35px #53e8ff45;
+}
+.joystick-cross span { color: #a2fff4 }
+.ui-layer .joystick-knob {
+  background: radial-gradient(circle at 35% 24%,#fff 2%,#93fff6 13%,#46cbd9 55%,#3654b3);
+  box-shadow: 0 6px #293c91,0 10px 14px #05051c;
+}
+.ui-layer .start-btn {
+  background: linear-gradient(#ff82ac,#f3347c);
+  border: 3px solid #ffbad2;
+  box-shadow: 0 7px #a31a59,0 4px 0 11px #181335,0 4px 0 12px #ff76ba,0 6px 34px #ff489d88;
+  color: white;
+  text-shadow: 0 2px #af2357;
+  font: 950 16px system-ui;
+  letter-spacing: .02em;
+}
+.start-btn small { display: block; font: bold 11px monospace; letter-spacing: .1em; margin-top: 4px }
+@media (min-width: 900px) {
+  .ui-layer:not(.swap-hands) .joystick { left: max(10vw, 50% - 46vh); bottom: 9vh }
+  .ui-layer:not(.swap-hands) .start-btn { right: max(10vw, 50% - 46vh); bottom: 10vh; width: 110px; height: 110px }
+}
+@media (max-width: 760px), (max-height: 500px) {
+  .hud-top { inset: calc(9px + env(safe-area-inset-top)) 10px auto; gap: 3px }
+  .hud-left, .hud-right { gap: 4px }
+  .hud-left { width: min(44vw,200px) }
+  .hud-left .hud-chip { font-size: 12px; padding: 5px 8px }
+  .hud-right .icon-btn { min-width: 34px; width: 9vw; max-width: 42px; min-height: 36px; font-size: 18px }
+  .round-info, .hud-right .btn-label, .collection-bar { display: none }
+  .hud-left .daily-challenge-chip { font-size: 11px; padding: 3px 7px }
+  .minimap-frame span { font-size: 10px; padding: 6px 0 }
+}
+@media (max-width: 410px) {
+  .hud-left .stock { display: none }
+}
+@media (max-height: 500px) {
+  .hud-left .daily-challenge-chip { display: none }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .minimap-frame span {
+    font-size: 9px;
+  }
+  .ui-layer .skip-btn { bottom: 170px }
+  .ui-layer .joystick { scale: .82 }
+  .ui-layer .start-btn { scale: .94 }
+  .ui-layer .joystick { bottom: calc(30px + env(safe-area-inset-bottom)) }
+  .ui-layer .start-btn { bottom: calc(45px + env(safe-area-inset-bottom)) }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .ui-layer .joystick { scale: .69; margin-inline: -13px }
+  .ui-layer .start-btn { scale: .8; margin-inline: -10px }
 }

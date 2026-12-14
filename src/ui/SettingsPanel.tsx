@@ -3,6 +3,7 @@ import { DIFFICULTY, type Difficulty } from '../config/gameConfig'
 import { useGameStore } from '../store/gameStore'
 import { sound } from '../audio/soundManager'
 import { useT } from '../i18n'
+import { exportSave, importSave, previewSave } from '../store/saveData'
 
 function Toggle({ label, value, onChange, onText, offText }: {
   label: string
@@ -73,6 +74,7 @@ export function SettingsPanel() {
         <Toggle label={S.leftHanded} value={settings.leftHanded} onChange={(v) => updateSettings({ leftHanded: v })} onText={S.on} offText={S.off} />
         <Toggle label={S.joystickFollow} value={settings.joystickFollow} onChange={(v) => updateSettings({ joystickFollow: v })} onText={S.on} offText={S.off} />
         <Toggle label={S.precisionSlow} value={settings.precisionSlow} onChange={(v) => updateSettings({ precisionSlow: v })} onText={S.on} offText={S.off} />
+        <Toggle label={S.magicText} value={settings.magicText} onChange={(v) => updateSettings({ magicText: v })} onText={S.on} offText={S.off} />
         <Toggle label={S.debug} value={settings.debug} onChange={(v) => updateSettings({ debug: v })} onText={S.on} offText={S.off} />
         <Toggle label={S.perf} value={settings.perfPanel} onChange={(v) => updateSettings({ perfPanel: v })} onText={S.on} offText={S.off} />
         <button
@@ -85,6 +87,46 @@ export function SettingsPanel() {
         >
           📸 {t.photo.enter}
         </button>
+        <div className="save-row">
+          <button
+            className="btn"
+            onClick={() => {
+              sound.play('click')
+              const blob = new Blob([exportSave()], { type: 'application/json' })
+              const a = document.createElement('a')
+              a.href = URL.createObjectURL(blob)
+              a.download = 'claw3d-save.json'
+              a.click()
+              URL.revokeObjectURL(a.href)
+            }}
+          >
+            ⬆️ {t.save.export}
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              sound.play('click')
+              const input = document.createElement('input')
+              input.type = 'file'
+              input.accept = 'application/json'
+              input.onchange = async () => {
+                const file = input.files?.[0]
+                if (!file) return
+                const text = await file.text()
+                const preview = previewSave(text)
+                if (!preview.ok) {
+                  window.alert(preview.error === 'newerSchema' ? t.save.newerSchema : t.save.invalid)
+                  return
+                }
+                if (!window.confirm(t.save.confirmImport(preview.exportedAt ?? '?'))) return
+                if (importSave(text)) window.location.reload()
+              }
+              input.click()
+            }}
+          >
+            ⬇️ {t.save.import}
+          </button>
+        </div>
         <label className="setting-row">
           <span>{S.quality}</span>
           <div className="seg" role="radiogroup" aria-label={S.quality}>

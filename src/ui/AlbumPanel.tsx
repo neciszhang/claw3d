@@ -4,6 +4,7 @@ import { sound } from '../audio/soundManager'
 import { useT } from '../i18n'
 
 const RARITY_CLASS = { common: 'r-common', rare: 'r-rare', hidden: 'r-hidden' } as const
+const TOY_ICONS = { shiba: '🐶', snow: '🧣', sakura: '🌸', golden: '👑', cosmic: '🪐' } as const
 
 /** Collection album: toy catalogue with rarity, owned counts, stars, and achievements */
 export function AlbumPanel() {
@@ -34,7 +35,7 @@ export function AlbumPanel() {
             return (
               <div key={toy.key} className={`album-cell ${RARITY_CLASS[toy.rarity]}${owned ? '' : ' locked'}`}>
                 <span className="album-icon" style={owned ? { color: toy.tint } : undefined}>
-                  {owned ? '🐶' : '❓'}
+                  {owned ? TOY_ICONS[toy.key] : '❓'}
                 </span>
                 <b>{owned || toy.rarity !== 'hidden' ? A.toys[toy.key] : '???'}</b>
                 <i>{A.rarity[toy.rarity]}</i>

@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { OrbitControls } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { RENDER, TIMING } from '../config/gameConfig'
+import { CLAW, RENDER, TIMING } from '../config/gameConfig'
 import { useGameStore } from '../store/gameStore'
 import { refs } from '../store/refs'
 import { prefersReducedMotion } from '../utils/capabilities'
-import { COIN_SLOT } from './Machine'
+import { toyRegistry } from './Toys'
 
 const HALF_PI = Math.PI / 2
 
@@ -25,14 +25,62 @@ function applyShake(cam: THREE.Camera) {
   cam.position.y += Math.sin(e * 0.147 + 1.7) * a * 0.7
 }
 
-type CineMode = 'none' | 'coin' | 'carry'
+type CineMode = 'none' | 'carry'
 
 /**
  * Orbit camera: limited rotate/zoom + four-way snap (FR-301~303),
- * with cinematic direction: push in for coin-slot close-up on coin, follow the claw carrying the toy to the exit.
+ * Zoom into the playfield while aiming, then follow the prize.
  */
 export function CameraRig() {
   const controls = useRef<OrbitControlsImpl>(null)
+  const { gl, camera } = useThree()
+  const tap = useRef(false)
+  useEffect(() => {
+    const el = gl.domElement
+    let start: PointerEvent | undefined
+    const down = (e: PointerEvent) => {
+      tap.current = false
+      start = e.isPrimary && e.button === 0 ? e : undefined
+    }
+    const up = (e: PointerEvent) => {
+      const st = useGameStore.getState()
+      if (!start || start.pointerId !== e.pointerId || st.photoMode || st.overlay !== 'none' ||
+          (st.status !== 'READY' && st.status !== 'MOVING') || !st.settings.aimAssist ||
+          Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>7) return
+      const box = el.getBoundingClientRect()
+      let best = Math.max(24, box.height*.052)
+      for (const toy of st.toys) {
+        if (toy.status !== 'inBox') continue
+        const p = toyRegistry.get(toy.id)?.translation()
+        if (!p) continue
+        const screen = new THREE.Vector3(p.x,p.y+.045,p.z).project(camera)
+        const d = Math.hypot(box.left+(screen.x+1)*box.width/2-e.clientX,
+          box.top+(1-screen.y)*box.height/2-e.clientY)
+        if (d >= best) continue
+        best = d
+        tap.current = true
+        refs.dropOnArrival = false
+        refs.destination = {
+          x: THREE.MathUtils.clamp(p.x,...CLAW.boundsX),
+          z: THREE.MathUtils.clamp(p.z,...CLAW.boundsZ),
+        }
+      }
+    }
+    el.addEventListener('pointerdown', down, true)
+    el.addEventListener('pointerup', up, true)
+    return () => {
+      el.removeEventListener('pointerdown', down, true)
+      el.removeEventListener('pointerup', up, true)
+    }
+  }, [gl, camera])
+  const { width, height } = useThree(s => s.size)
+  useEffect(() => {
+    const c = controls.current
+    if (!c) return
+    const distance = width < 761 && height > width ? 10 : 7.55
+    c.object.position.sub(c.target).setLength(distance).add(c.target)
+    c.update()
+  }, [width, height])
   const snap = useRef<{ active: boolean; from: number; to: number; start: number } | null>(null)
   const viewAnim = useRef<{ active: boolean; from: THREE.Vector3; to: THREE.Vector3; start: number } | null>(null)
   const cine = useRef<{
@@ -47,6 +95,10 @@ export function CameraRig() {
     const c = controls.current
     if (!c) return
     const onEnd = () => {
+      if (tap.current) {
+        tap.current = false
+        return
+      }
       if (snap.current?.active) return // Ignore during snap animation (FR-303)
       if (cine.current.mode !== 'none' || cine.current.returning) return
       const az = c.getAzimuthalAngle()
@@ -69,16 +121,23 @@ export function CameraRig() {
     // — Cinematic director —
     const store = useGameStore.getState()
     let want: CineMode = 'none'
-    if (!prefersReducedMotion() && store.settings.autoCamera) {
-      if (store.status === 'COIN') want = 'coin'
-      else if (
+    const auto = !prefersReducedMotion() && store.settings.autoCamera && !store.photoMode
+    if (auto) {
+      if (
         store.status === 'GRABBING' &&
         (refs.grabPhase === 'toExit' || refs.grabPhase === 'release' || refs.grabPhase === 'settle')
       ) {
         want = 'carry'
       }
     }
-    const k = 1 - Math.exp(-4.5 * delta)
+    const k = 1 - Math.exp(-6 * delta)
+    const aiming = ['COIN','READY','MOVING','CAMERA_SNAP','PAUSED'].includes(store.status) ||
+      (store.status === 'GRABBING' && refs.grabPhase !== 'return')
+    const zoom = auto && aiming && want === 'none' ? Math.min(1.72,width/height*3.05) : 1
+    if (Math.abs(cam.zoom-zoom) > .001) {
+      cam.zoom = auto ? THREE.MathUtils.lerp(cam.zoom,zoom,k) : 1
+      cam.updateProjectionMatrix()
+    }
 
     if (want !== 'none') {
       if (cine.current.mode === 'none' && !cine.current.returning) {
@@ -87,19 +146,15 @@ export function CameraRig() {
       }
       cine.current.mode = want
       cine.current.returning = false
-      if (want === 'coin') {
-        tmpTgt.current.set(COIN_SLOT.x, COIN_SLOT.y + 0.05, COIN_SLOT.z)
-        tmpPos.current.set(COIN_SLOT.x + 0.28, COIN_SLOT.y + 0.42, COIN_SLOT.z + 1.3)
-      } else {
-        // Follow the claw and toy as they move toward the exit
-        tmpTgt.current.set(refs.clawPos.x, Math.max(0.15, refs.clawPos.y - 0.3), refs.clawPos.z)
-        const az = refs.snappedAzimuth
-        tmpPos.current.set(
-          tmpTgt.current.x + Math.sin(az) * 2.1,
-          tmpTgt.current.y + 0.85,
-          tmpTgt.current.z + Math.cos(az) * 2.1,
-        )
-      }
+      // Keep the prize chute in view throughout the carry.
+      tmpTgt.current.set(refs.clawPos.x*.52, .48, refs.clawPos.z*.52)
+      const az = refs.snappedAzimuth
+      const radius = width < height ? 4.6 : 3.35
+      tmpPos.current.set(
+        tmpTgt.current.x + Math.sin(az) * radius,
+        tmpTgt.current.y + 1.1,
+        tmpTgt.current.z + Math.cos(az) * radius,
+      )
       cam.position.lerp(tmpPos.current, k)
       c.target.lerp(tmpTgt.current, k)
       cam.lookAt(c.target)

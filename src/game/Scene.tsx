@@ -10,8 +10,10 @@ import { GrabController } from './GrabController'
 import { Machine } from './Machine'
 import { MinimapRenderer } from './MinimapRenderer'
 import { PerfMonitor, Stage } from './Stage'
+import { Rooftop } from './Rooftop'
 import { Toys, toyRegistry } from './Toys'
 import { AimAssist } from './AimAssist'
+import { MagicText } from './MagicText'
 
 /** Notify the state machine once all 3D assets are loaded (Suspense resolved) */
 function LoadedSignal() {
@@ -66,6 +68,7 @@ function ShadowController() {
 }
 
 export function Scene() {
+  const photo = useGameStore(s => s.photoMode)
   const quality = useGameStore((s) => s.settings.quality)
   const debug = useGameStore((s) => s.settings.debug)
   const status = useGameStore((s) => s.status)
@@ -91,7 +94,7 @@ export function Scene() {
       />
       {/* Single interior fill light (was 3 point lights) */}
       <pointLight position={[0, 1.4, 0.4]} intensity={3.2} distance={6} />
-      <Stage />
+      {photo ? <Stage /> : <Rooftop />}
       <PerfMonitor />
       <ShadowController />
 
@@ -108,6 +111,7 @@ export function Scene() {
       </Physics>
 
       <AimAssist />
+      <MagicText />
       <LoadedSignal />
       <ResetHandler />
       <CameraRig />

@@ -58,29 +58,32 @@ export const GRIP = {
 }
 
 export const TIMING = {
-  coinDuration: 950,
-  descendDuration: 2000,
-  closeDuration: 1000,
-  ascendDuration: 2000,
-  moveExitDuration: 1400,
-  releaseDuration: 900,
+  coinDuration: 320,
+  descendDuration: 880,
+  closeDuration: 480,
+  ascendDuration: 1050,
+  moveExitDuration: 1150,
+  releaseDuration: 360,
   settleDuration: 4000,
-  returnDuration: 1700,
-  failAscendDuration: 900, // accelerated recall when nothing was caught
-  failReturnDuration: 900, // faster home return after a failed round
-  coinFastDuration: 650, // shortened coin animation for consecutive plays
+  returnDuration: 770,
+  failAscendDuration: 520,
+  failReturnDuration: 480,
+  coinFastDuration: 200,
   cameraSnapDuration: 250,
   phaseTimeoutExtra: 8000,
 }
 
 export const RENDER = {
-  maxDpr: 1.5,
+  // 1.5 DPR costs 2.25x the fragments of Smooth mode and was the dominant
+  // high-quality GPU bottleneck. 1.25 keeps the scene crisp while cutting
+  // high-mode pixel work by about 31%.
+  maxDpr: 1.25,
   lowDpr: 1.0,
   minimapMaxSize: 200,
-  cameraTarget: [0, 0.45, 0] as [number, number, number],
-  cameraRadius: 4.6,
+  cameraTarget: [0, 0.53, 0] as [number, number, number],
+  cameraRadius: 6.1,
   cameraMinDistance: 3.2,
-  cameraMaxDistance: 6.5,
+  cameraMaxDistance: 10,
   cameraPolar: [Math.PI * 0.28, Math.PI * 0.52] as [number, number],
   loadTimeoutMs: 15000,
 }
@@ -163,4 +166,5 @@ export const STORAGE_KEYS = {
   tutorial: 'claw3d.tutorialDone.v1',
   wallet: 'claw3d.wallet.v1',
   progress: 'claw3d.progress.v1',
+  challenge: 'claw3d.challenge.v1',
 }

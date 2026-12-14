@@ -8,10 +8,12 @@ import { stageGroupRef } from './Stage'
 
 /** Minimap layout (CSS px), shared by the UI border layer and scissor rendering */
 export function minimapLayout(viewportW: number): { size: number; top: number; right: number } {
-  const size = Math.min(RENDER.minimapMaxSize, Math.round(viewportW * 0.3))
-  // Wide screens (PC): pull toward the center near the machine; narrow screens stay at the top-right corner
-  const right = Math.max(10, Math.round(viewportW / 2 - 380 - size / 2))
-  return { size, top: 56, right }
+  const portrait = viewportW < 761 && window.innerHeight > viewportW
+  const size = portrait ? Math.min(116, Math.round(viewportW*.25))
+    : Math.min(RENDER.minimapMaxSize, Math.round(viewportW * 0.24), Math.round(window.innerHeight*.27))
+  if (portrait) return { size, top: window.innerHeight - size - 40, right: Math.round((viewportW-size)/2) }
+  const right = viewportW > 760 ? 32 : 12
+  return { size, top: viewportW > 760 && window.innerHeight > 500 ? 110 : 62, right }
 }
 
 const BLIT_VERT = /* glsl */ `
@@ -25,23 +27,30 @@ const BLIT_VERT = /* glsl */ `
 /** Linear → sRGB encode: render targets hold linear values, the canvas expects sRGB */
 const BLIT_FRAG = /* glsl */ `
   uniform sampler2D uMap;
+  uniform vec2 uCursor;
   varying vec2 vUv;
   void main() {
     vec3 c = texture2D(uMap, vUv).rgb;
     vec3 srgb = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-    gl_FragColor = vec4(srgb, 1.0);
+    vec2 d = abs(vUv - uCursor);
+    float ring = abs(length(d) - .078);
+    float crosshair = max(min(d.x,d.y),max(d.x,d.y)-.031);
+    float mark = min(ring,crosshair);
+    srgb = mix(srgb, vec3(.07,.03,.17), 1.-smoothstep(.007,.014,mark));
+    gl_FragColor = vec4(mix(srgb,vec3(.25,1.,.95),1.-smoothstep(.003,.007,mark)),1.);
   }
 `
 
-const MINIMAP_RT_SIZE = 320
-
 /**
  * Takes over the render loop: full-screen main camera render + orthographic top-down minimap.
- * The heavy second scene pass renders into a small target every 3rd frame only;
+ * The heavy second scene pass renders into a small target at a reduced cadence;
  * each frame merely blits that texture into the scissor region (r3f scaling-performance guidance).
  */
 export function MinimapRenderer() {
   const { gl, scene, camera, size } = useThree()
+  const quality = useGameStore((s) => s.settings.quality)
+  const rtSize = quality === 'high' ? 256 : 192
+  const refreshEvery = quality === 'high' ? 5 : 6
   const orthoCam = useMemo(() => {
     // near/far clip out the cabinet top so we only look down into the interior (y ∈ [-0.8, 1.55])
     const cam = new THREE.OrthographicCamera(-1.05, 1.05, 1.05, -1.05, 3.45, 5.8)
@@ -49,8 +58,8 @@ export function MinimapRenderer() {
     return cam
   }, [])
   const rt = useMemo(
-    () => new THREE.WebGLRenderTarget(MINIMAP_RT_SIZE, MINIMAP_RT_SIZE, { stencilBuffer: false }),
-    [],
+    () => new THREE.WebGLRenderTarget(rtSize, rtSize, { stencilBuffer: false }),
+    [rtSize],
   )
   const blit = useMemo(() => {
     const blitScene = new THREE.Scene()
@@ -58,12 +67,12 @@ export function MinimapRenderer() {
     const mat = new THREE.ShaderMaterial({
       vertexShader: BLIT_VERT,
       fragmentShader: BLIT_FRAG,
-      uniforms: { uMap: { value: rt.texture } },
+      uniforms: { uMap: { value: rt.texture }, uCursor: { value: new THREE.Vector2() } },
       depthTest: false,
       depthWrite: false,
     })
     blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat))
-    return { scene: blitScene, cam }
+    return { scene: blitScene, cam, mat }
   }, [rt])
   const frame = useRef(0)
   const minimapOn = useGameStore((s) => s.settings.minimap)
@@ -86,9 +95,10 @@ export function MinimapRenderer() {
     }
     if (!minimapOn || photoMode) return
 
-    // Refresh the top-down capture every 3rd frame; toys move slowly enough
+    // The minimap is small and toys move slowly, so a lower capture cadence
+    // stays fluid while avoiding another full scene render on most frames.
     frame.current++
-    if (frame.current % 3 === 0 || frame.current === 1) {
+    if (frame.current % refreshEvery === 0 || frame.current === 1) {
       const az = refs.cameraAzimuth
       orthoCam.up.set(-Math.sin(az), 0, -Math.cos(az))
       orthoCam.lookAt(0, 0, 0)
@@ -116,6 +126,12 @@ export function MinimapRenderer() {
     gl.setScissorTest(true)
     gl.setScissor(px, py, mmSize, mmSize)
     gl.setViewport(px, py, mmSize, mmSize)
+    const {x,z} = refs.clawPos
+    const az = refs.cameraAzimuth
+    blit.mat.uniforms.uCursor.value.set(
+      .5 + (x*Math.cos(az)-z*Math.sin(az))/2.1,
+      .5 - (x*Math.sin(az)+z*Math.cos(az))/2.1,
+    )
     gl.render(blit.scene, blit.cam)
     gl.setScissorTest(false)
     gl.autoClear = true

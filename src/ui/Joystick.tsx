@@ -11,6 +11,7 @@ export function Joystick() {
   const baseRef = useRef<HTMLDivElement>(null)
   const zoneRef = useRef<HTMLDivElement>(null)
   const knobRef = useRef<HTMLDivElement>(null)
+  const follow = useGameStore(s => s.settings.joystickFollow)
   const activePointer = useRef<number | null>(null)
   const t = useT()
 
@@ -111,7 +112,7 @@ export function Joystick() {
 
   return (
     <>
-      <div ref={zoneRef} className="joystick-zone" aria-hidden />
+      <div ref={zoneRef} className="joystick-zone" style={{pointerEvents: follow ? 'auto' : 'none'}} aria-hidden />
       <div
         ref={baseRef}
         className="joystick"

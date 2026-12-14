@@ -5,6 +5,7 @@ import { PHYSICS } from '../config/gameConfig'
 import { useGameStore } from '../store/gameStore'
 import { refs } from '../store/refs'
 import { toyRegistry } from './Toys'
+import { emitMagicText } from './magicTextEvents'
 
 const COLOR_IDLE = new THREE.Color('#9fd8ff')
 const COLOR_LOCK = new THREE.Color('#ffd257')
@@ -17,6 +18,7 @@ const COLOR_LOCK = new THREE.Color('#ffd257')
 export function AimAssist() {
   const ring = useRef<THREE.Mesh>(null)
   const dot = useRef<THREE.Mesh>(null)
+  const wasLocked = useRef(false)
 
   useFrame(() => {
     const mesh = ring.current
@@ -42,7 +44,7 @@ export function AimAssist() {
     const drop = THREE.MathUtils.clamp(1 - (y - 0.0) / 0.95, 0, 1)
     const mat = mesh.material as THREE.MeshBasicMaterial
     const dotMat = dotMesh.material as THREE.MeshBasicMaterial
-    mat.opacity = 0.3 + drop * 0.45
+    mat.opacity = 0.86 + drop * 0.14
 
     // Catchable hint: any in-box toy close enough to the claw center
     let locked = false
@@ -59,13 +61,15 @@ export function AimAssist() {
     mat.color.copy(locked ? COLOR_LOCK : COLOR_IDLE)
     dotMat.color.copy(locked ? COLOR_LOCK : COLOR_IDLE)
     dotMat.opacity = locked ? 0.65 : 0.3
+    if (locked && !wasLocked.current && (status === 'READY' || status === 'MOVING')) emitMagicText('aim')
+    wasLocked.current = locked
   })
 
   return (
     <>
-      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
-        <ringGeometry args={[0.15, 0.19, 48]} />
-        <meshBasicMaterial transparent depthWrite={false} toneMapped={false} />
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={100}>
+        <ringGeometry args={[0.15, 0.18, 48]} />
+        <meshBasicMaterial transparent depthTest={false} depthWrite={false} toneMapped={false} />
       </mesh>
       <mesh ref={dot} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <circleGeometry args={[0.03, 24]} />

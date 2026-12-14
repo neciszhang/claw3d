@@ -2,7 +2,7 @@ import { remainingToys, useGameStore } from '../store/gameStore'
 import { sound } from '../audio/soundManager'
 import { useT } from '../i18n'
 import { refs } from '../store/refs'
-import { GRIP, COIN } from '../config/gameConfig'
+import { GRIP, COIN, TOY_TYPE_MAP } from '../config/gameConfig'
 import { createShareCard, downloadDataUrl } from '../utils/shareCard'
 
 export function ResultModal() {
@@ -31,9 +31,11 @@ export function ResultModal() {
         >
           ✕
         </button>
-        <div className="result-icon" aria-hidden>
-          {ok ? '🎉' : '💨'}
-        </div>
+        {resultInfo.wonType && <div className="prize-ticket">
+          <span>{t.album.rarity[TOY_TYPE_MAP[resultInfo.wonType].rarity]}</span>
+          <strong>{t.album.toys[resultInfo.wonType]}</strong>
+          <b>★ +{resultInfo.earnedStars}</b>
+        </div>}
         <h2>{ok ? t.result.successTitle : t.result.failTitle}</h2>
         <p>
           {ok
@@ -45,6 +47,9 @@ export function ResultModal() {
                 : t.result.failBody}
         </p>
         {ok && <p className="hint-text">{t.result.coinReward(COIN.winReward)}</p>}
+        {resultInfo.challengeCoins > 0 && <p className="challenge-payout">
+          {t.challenge.complete(resultInfo.challengeCoins)}
+        </p>}
         {!ok && refs.slipStreak >= GRIP.pityAfter && (
           <p className="hint-text">{t.result.pityReady}</p>
         )}

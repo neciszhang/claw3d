@@ -34,7 +34,11 @@ export function useKeyboard() {
       }
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault()
-        if (store.startGrab()) {
+        if (e.repeat || store.overlay !== 'none' || store.photoMode) return
+        if (store.status === 'UNPAID') {
+          sound.unlock()
+          store.insertCoin()
+        } else if (store.startGrab()) {
           sound.unlock()
           sound.play('descend')
         }
